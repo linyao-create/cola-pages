@@ -1,0 +1,1024 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>手势控制灯泡开关</title>
+<style>
+* {
+  margin: 0;
+  padding: 0;
+  box-sizing: border-box;
+}
+
+body {
+  background: #1a1a2e;
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-start;
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  overflow: hidden;
+}
+
+/* 全屏摄像头背景 */
+#camera-video {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 100vw;
+  height: 100vh;
+  object-fit: cover;
+  transform: scaleX(-1);
+  z-index: 0;
+}
+
+#camera-canvas {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 100vw;
+  height: 100vh;
+  z-index: 1;
+  pointer-events: none;
+}
+
+#scene {
+  position: relative;
+  width: 100%;
+  height: 100vh;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  z-index: 2;
+  pointer-events: none;
+}
+
+/* 天花板 */
+#ceiling {
+  width: 200px;
+  height: 8px;
+  background: rgba(61, 61, 92, 0.7);
+  border-radius: 0 0 4px 4px;
+  margin-top: 40px;
+  position: relative;
+}
+
+/* 灯泡容器 */
+#bulb-container {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  position: relative;
+  opacity: 0.85;
+}
+
+/* 灯泡连接线 */
+#bulb-wire {
+  width: 3px;
+  height: 40px;
+  background: rgba(85, 85, 85, 0.8);
+}
+
+/* 灯座 */
+#bulb-base {
+  width: 36px;
+  height: 24px;
+  background: linear-gradient(to bottom, rgba(136,136,136,0.85), rgba(102,102,102,0.85));
+  border-radius: 4px 4px 0 0;
+  position: relative;
+}
+
+#bulb-base::before {
+  content: '';
+  position: absolute;
+  top: 4px;
+  left: 3px;
+  right: 3px;
+  height: 3px;
+  background: rgba(85, 85, 85, 0.8);
+  border-radius: 2px;
+}
+
+#bulb-base::after {
+  content: '';
+  position: absolute;
+  top: 10px;
+  left: 3px;
+  right: 3px;
+  height: 3px;
+  background: rgba(85, 85, 85, 0.8);
+  border-radius: 2px;
+}
+
+/* 灯泡玻璃部分 - 更圆润可爱 */
+#bulb-glass {
+  width: 90px;
+  height: 100px;
+  background: radial-gradient(ellipse at 40% 30%, rgba(74,74,90,0.75), rgba(42,42,58,0.75));
+  border-radius: 50% 50% 48% 48%;
+  position: relative;
+  transition: all 0.4s ease;
+  margin-top: -2px;
+}
+
+#bulb-glass.on {
+  background: radial-gradient(ellipse at 40% 30%, rgba(255,249,196,0.9), rgba(255,238,88,0.9), rgba(253,216,53,0.9));
+  box-shadow:
+    0 0 30px rgba(255, 238, 88, 0.6),
+    0 0 60px rgba(255, 238, 88, 0.4),
+    0 0 100px rgba(255, 238, 88, 0.2),
+    0 0 150px rgba(255, 238, 88, 0.1);
+}
+
+/* 灯泡内灯丝 - 有表情时隐藏 */
+#filament {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  width: 20px;
+  height: 30px;
+  opacity: 0;
+  transition: opacity 0.4s ease;
+  pointer-events: none;
+}
+
+#filament svg {
+  width: 100%;
+  height: 100%;
+}
+
+/* ========== 可爱表情 ========== */
+#bulb-face {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  width: 50px;
+  height: 40px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  transition: all 0.3s ease;
+}
+
+/* 眼睛容器 */
+.eyes {
+  display: flex;
+  gap: 14px;
+  margin-bottom: 6px;
+  align-items: center;
+}
+
+/* 开灯 - 睁大的圆眼睛 */
+.eye-open {
+  width: 10px;
+  height: 10px;
+  background: #333;
+  border-radius: 50%;
+  position: relative;
+  transition: all 0.3s ease;
+}
+
+.eye-open::after {
+  content: '';
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 4px;
+  height: 4px;
+  background: white;
+  border-radius: 50%;
+}
+
+/* 关灯 - 闭眼弧线 */
+.eye-closed {
+  width: 12px;
+  height: 6px;
+  border-bottom: 2.5px solid rgba(200, 200, 220, 0.9);
+  border-radius: 0 0 50% 50%;
+  transition: all 0.3s ease;
+  transform: rotate(180deg);
+}
+
+/* 开灯 - 微笑嘴巴 */
+.mouth-happy {
+  width: 16px;
+  height: 9px;
+  border-bottom: 2.5px solid #333;
+  border-left: 2.5px solid #333;
+  border-right: 2.5px solid #333;
+  border-radius: 0 0 50% 50%;
+  transition: all 0.3s ease;
+}
+
+/* 关灯 - 小嘴 */
+.mouth-sleep {
+  width: 8px;
+  height: 5px;
+  border: 2px solid rgba(200, 200, 220, 0.8);
+  border-radius: 50%;
+  transition: all 0.3s ease;
+}
+
+/* 表情状态切换 */
+.face-on .eye-open { opacity: 1; display: block; }
+.face-on .eye-closed { opacity: 0; display: none; }
+.face-on .mouth-happy { opacity: 1; display: block; }
+.face-on .mouth-sleep { opacity: 0; display: none; }
+
+.face-off .eye-open { opacity: 0; display: none; }
+.face-off .eye-closed { opacity: 1; display: block; }
+.face-off .mouth-happy { opacity: 0; display: none; }
+.face-off .mouth-sleep { opacity: 1; display: block; }
+
+/* zzZ 睡觉效果 */
+#zzz-container {
+  position: absolute;
+  top: 10px;
+  right: -20px;
+  opacity: 0;
+  transition: opacity 0.5s ease;
+  pointer-events: none;
+}
+
+#zzz-container.visible {
+  opacity: 1;
+}
+
+.zzz-text {
+  font-size: 11px;
+  font-weight: bold;
+  color: rgba(200, 200, 255, 0.85);
+  position: absolute;
+  animation: floatZzz 2.5s ease-in-out infinite;
+  text-shadow: 0 0 4px rgba(150, 150, 255, 0.4);
+}
+
+.zzz-text:nth-child(1) {
+  font-size: 9px;
+  right: 0;
+  top: 0;
+  animation-delay: 0s;
+}
+
+.zzz-text:nth-child(2) {
+  font-size: 12px;
+  right: 6px;
+  top: -14px;
+  animation-delay: 0.6s;
+}
+
+.zzz-text:nth-child(3) {
+  font-size: 15px;
+  right: 12px;
+  top: -30px;
+  animation-delay: 1.2s;
+}
+
+@keyframes floatZzz {
+  0% {
+    transform: translate(0, 0) rotate(0deg);
+    opacity: 0;
+  }
+  20% {
+    opacity: 1;
+  }
+  80% {
+    opacity: 0.8;
+  }
+  100% {
+    transform: translate(6px, -10px) rotate(10deg);
+    opacity: 0;
+  }
+}
+
+/* 腮红 - 开灯时显示 */
+.blush {
+  position: absolute;
+  width: 8px;
+  height: 5px;
+  background: rgba(255, 150, 150, 0.5);
+  border-radius: 50%;
+  top: 55%;
+  opacity: 0;
+  transition: opacity 0.4s ease;
+}
+
+.blush-left {
+  left: 14px;
+}
+
+.blush-right {
+  right: 14px;
+}
+
+#bulb-glass.on .blush {
+  opacity: 1;
+}
+
+/* 灯光照射效果 */
+#light-cone {
+  position: absolute;
+  top: 220px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 0;
+  height: 0;
+  border-left: 150px solid transparent;
+  border-right: 150px solid transparent;
+  border-top: 400px solid rgba(255, 238, 88, 0.05);
+  opacity: 0;
+  transition: opacity 0.6s ease;
+  pointer-events: none;
+}
+
+#light-cone.on {
+  opacity: 1;
+}
+
+/* 拉绳 SVG 画布 */
+#rope-canvas {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 3;
+}
+
+/* 状态指示 */
+#status {
+  position: fixed;
+  top: 20px;
+  left: 20px;
+  color: rgba(255, 255, 255, 0.7);
+  font-size: 14px;
+  z-index: 100;
+  background: rgba(0, 0, 0, 0.4);
+  padding: 10px 16px;
+  border-radius: 8px;
+  backdrop-filter: blur(10px);
+  line-height: 1.6;
+}
+
+#status .dot {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  margin-right: 6px;
+  vertical-align: middle;
+}
+
+#status .dot.loading { background: #f59e0b; animation: pulse 1s infinite; }
+#status .dot.ready { background: #10b981; }
+#status .dot.error { background: #ef4444; }
+
+@keyframes pulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.4; }
+}
+
+#gesture-indicator {
+  position: fixed;
+  top: 20px;
+  right: 20px;
+  color: white;
+  font-size: 14px;
+  background: rgba(0, 0, 0, 0.4);
+  padding: 10px 16px;
+  border-radius: 8px;
+  backdrop-filter: blur(10px);
+  z-index: 100;
+  opacity: 0;
+  transition: opacity 0.3s;
+}
+
+#gesture-indicator.visible {
+  opacity: 1;
+}
+
+/* 使用说明 */
+#instructions {
+  position: fixed;
+  bottom: 20px;
+  left: 20px;
+  color: rgba(255, 255, 255, 0.5);
+  font-size: 12px;
+  line-height: 1.8;
+  z-index: 100;
+  background: rgba(0, 0, 0, 0.3);
+  padding: 10px 14px;
+  border-radius: 8px;
+  backdrop-filter: blur(10px);
+}
+
+/* 房间氛围 - 全屏背景下用半透明遮罩 */
+#ambient-overlay {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 100vw;
+  height: 100vh;
+  pointer-events: none;
+  z-index: 1;
+  transition: background 0.6s ease;
+}
+
+body.light-on #ambient-overlay {
+  background: rgba(42, 42, 62, 0.15);
+}
+
+body.light-off #ambient-overlay {
+  background: rgba(0, 0, 0, 0.75);
+}
+</style>
+</head>
+<body class="light-off">
+
+<video id="camera-video" playsinline></video>
+<canvas id="camera-canvas"></canvas>
+<div id="ambient-overlay"></div>
+
+<div id="scene">
+  <div id="ceiling"></div>
+  <div id="bulb-container">
+    <div id="bulb-wire"></div>
+    <div id="bulb-base"></div>
+    <div id="bulb-glass">
+      <div id="filament">
+        <svg viewBox="0 0 20 30">
+          <path d="M6 28 L6 15 Q6 10 10 8 Q14 10 14 15 L14 28" 
+                fill="none" stroke="#ff8f00" stroke-width="1.5" opacity="0.8"/>
+          <path d="M8 28 L8 18 Q8 13 10 11 Q12 13 12 18 L12 28" 
+                fill="none" stroke="#ffab00" stroke-width="1"/>
+        </svg>
+      </div>
+      <!-- 可爱表情 -->
+      <div id="bulb-face" class="face-off">
+        <div class="eyes">
+          <span class="eye-open"></span>
+          <span class="eye-closed"></span>
+          <span class="eye-open"></span>
+          <span class="eye-closed"></span>
+        </div>
+        <div class="mouth-happy"></div>
+        <div class="mouth-sleep"></div>
+      </div>
+      <!-- 腮红 -->
+      <div class="blush blush-left"></div>
+      <div class="blush blush-right"></div>
+      <!-- zzZ 睡觉效果 -->
+      <div id="zzz-container" class="visible">
+        <span class="zzz-text">z</span>
+        <span class="zzz-text">z</span>
+        <span class="zzz-text">Z</span>
+      </div>
+    </div>
+  </div>
+  <!-- 拉绳用 SVG 渲染 -->
+  <svg id="rope-canvas"></svg>
+  <div id="light-cone"></div>
+</div>
+
+<div id="status">
+  <span class="dot loading"></span> 正在加载手势识别...
+</div>
+
+<div id="gesture-indicator">
+  ✊ 捏合检测中...
+</div>
+
+<div id="instructions">
+  使用方法：<br>
+  1. 允许摄像头权限<br>
+  2. 拇指和食指捏合<br>
+  3. 捏合状态下向任意方向拉动绳子<br>
+  4. 松开手指完成切换
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands@0.4.1675469240/hands.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils@0.3.1675466862/camera_utils.js"></script>
+<script>
+(function() {
+  // DOM elements
+  const video = document.getElementById('camera-video');
+  const canvas = document.getElementById('camera-canvas');
+  const ctx = canvas.getContext('2d');
+  const bulbGlass = document.getElementById('bulb-glass');
+  const lightCone = document.getElementById('light-cone');
+  const ropeSvg = document.getElementById('rope-canvas');
+  const statusEl = document.getElementById('status');
+  const gestureIndicator = document.getElementById('gesture-indicator');
+  const bulbFace = document.getElementById('bulb-face');
+  const zzzContainer = document.getElementById('zzz-container');
+
+  // Web Audio API
+  let audioCtx = null;
+  let audioResumed = false;
+
+  function getAudioContext() {
+    if (!audioCtx) {
+      audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    }
+    return audioCtx;
+  }
+
+  function resumeAudio() {
+    if (!audioResumed) {
+      const ctx = getAudioContext();
+      if (ctx.state === 'suspended') {
+        ctx.resume();
+      }
+      audioResumed = true;
+    }
+  }
+
+  // 关灯音效：低沉的"嘣"声
+  function playOffSound() {
+    const ctx = getAudioContext();
+    if (ctx.state === 'suspended') return;
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(150, ctx.currentTime);
+    osc.frequency.exponentialRampToValueAtTime(60, ctx.currentTime + 0.2);
+    gain.gain.setValueAtTime(0.6, ctx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.3);
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start(ctx.currentTime);
+    osc.stop(ctx.currentTime + 0.3);
+  }
+
+  // 开灯音效：清脆可爱的叮咚声
+  function playOnSound() {
+    const ctx = getAudioContext();
+    if (ctx.state === 'suspended') return;
+    const osc1 = ctx.createOscillator();
+    const gain1 = ctx.createGain();
+    osc1.type = 'sine';
+    osc1.frequency.setValueAtTime(800, ctx.currentTime);
+    gain1.gain.setValueAtTime(0.4, ctx.currentTime);
+    gain1.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.15);
+    osc1.connect(gain1);
+    gain1.connect(ctx.destination);
+    osc1.start(ctx.currentTime);
+    osc1.stop(ctx.currentTime + 0.15);
+    const osc2 = ctx.createOscillator();
+    const gain2 = ctx.createGain();
+    osc2.type = 'sine';
+    osc2.frequency.setValueAtTime(1200, ctx.currentTime + 0.1);
+    gain2.gain.setValueAtTime(0.001, ctx.currentTime);
+    gain2.gain.setValueAtTime(0.4, ctx.currentTime + 0.1);
+    gain2.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.25);
+    osc2.connect(gain2);
+    gain2.connect(ctx.destination);
+    osc2.start(ctx.currentTime + 0.1);
+    osc2.stop(ctx.currentTime + 0.25);
+  }
+
+  // State
+  let isLightOn = false;
+  let isPinching = false;
+  let pinchStartY = null;
+  const PINCH_THRESHOLD = 0.05;
+  const PULL_TRIGGER_DISTANCE = 60; // pixels of rope stretch needed to trigger
+
+  // 防抖/冷却机制
+  let lastToggleTime = 0; // 上次触发开关的时间戳
+  const TOGGLE_COOLDOWN = 1200; // 触发后冷却时间（毫秒）
+  let lastNonPinchTime = 0; // 上次进入非捏合状态的时间戳
+  const NON_PINCH_REQUIRED_DURATION = 300; // 非捏合状态需持续的时间才允许新捏合（毫秒）
+  let releaseTime = 0; // 松手时间戳
+  const RELEASE_SETTLE_DURATION = 500; // 松手后需保持非捏合状态的时间（毫秒）
+  let isInReleaseCooldown = false; // 是否处于松手后的冷却期
+
+  // ===== Rope physics =====
+  // Rope anchor point: bottom of bulb-glass element
+  // We'll compute this dynamically
+  const ROPE_REST_LENGTH = 140; // default rope length (was 80, now ~1.75x)
+  const HANDLE_RADIUS = 8;
+
+  // Rope state
+  let ropeEndX = 0; // current end position (relative offset from anchor)
+  let ropeEndY = ROPE_REST_LENGTH; // current end Y offset from anchor
+  let ropeTargetX = 0;
+  let ropeTargetY = ROPE_REST_LENGTH;
+  let isAnimatingBounce = false;
+  let bounceStartTime = 0;
+  let bounceStartX = 0;
+  let bounceStartY = 0;
+  let handScreenX = 0;
+  let handScreenY = 0;
+
+  // Damped spring parameters
+  const BOUNCE_DURATION = 1000; // ms
+  const DAMPING = 5.0;
+  const FREQUENCY = 12.0;
+
+  // Get rope anchor position in page coordinates
+  function getRopeAnchor() {
+    const bulbGlassEl = document.getElementById('bulb-glass');
+    const rect = bulbGlassEl.getBoundingClientRect();
+    return {
+      x: rect.left + rect.width / 2,
+      y: rect.bottom
+    };
+  }
+
+  // Toggle light
+  function toggleLight() {
+    isLightOn = !isLightOn;
+    if (isLightOn) {
+      bulbGlass.classList.add('on');
+      lightCone.classList.add('on');
+      document.body.classList.remove('light-off');
+      document.body.classList.add('light-on');
+      bulbFace.classList.remove('face-off');
+      bulbFace.classList.add('face-on');
+      zzzContainer.classList.remove('visible');
+      playOnSound();
+    } else {
+      bulbGlass.classList.remove('on');
+      lightCone.classList.remove('on');
+      document.body.classList.remove('light-on');
+      document.body.classList.add('light-off');
+      bulbFace.classList.remove('face-on');
+      bulbFace.classList.add('face-off');
+      zzzContainer.classList.add('visible');
+      playOffSound();
+    }
+  }
+
+  // Draw rope using SVG bezier curve
+  function drawRope() {
+    const anchor = getRopeAnchor();
+    const scene = document.getElementById('scene');
+    const sceneRect = scene.getBoundingClientRect();
+
+    // Convert anchor to scene-relative coords
+    const ax = anchor.x - sceneRect.left;
+    const ay = anchor.y - sceneRect.top;
+
+    // End point
+    const ex = ax + ropeEndX;
+    const ey = ay + ropeEndY;
+
+    // Calculate control points for bezier curve to simulate gravity sag
+    // The rope hangs down naturally - control points add sag
+    const midX = (ax + ex) / 2;
+    const midY = (ay + ey) / 2;
+    
+    // Add gravity sag - more sag when rope is pulled horizontally
+    const horizontalDist = Math.abs(ropeEndX);
+    const sagAmount = Math.max(20, horizontalDist * 0.3 + 20);
+    
+    // Control point 1: closer to anchor, sags down
+    const cp1x = ax + (ex - ax) * 0.25;
+    const cp1y = ay + (ey - ay) * 0.25 + sagAmount * 0.5;
+    
+    // Control point 2: closer to end, sags down  
+    const cp2x = ax + (ex - ax) * 0.75;
+    const cp2y = ay + (ey - ay) * 0.75 + sagAmount * 0.3;
+
+    // Build SVG
+    const svgWidth = sceneRect.width;
+    const svgHeight = sceneRect.height;
+    
+    ropeSvg.setAttribute('width', svgWidth);
+    ropeSvg.setAttribute('height', svgHeight);
+    ropeSvg.setAttribute('viewBox', `0 0 ${svgWidth} ${svgHeight}`);
+    ropeSvg.style.position = 'absolute';
+    ropeSvg.style.top = '0';
+    ropeSvg.style.left = '0';
+    ropeSvg.style.width = '100%';
+    ropeSvg.style.height = '100%';
+    ropeSvg.style.pointerEvents = 'none';
+    ropeSvg.style.overflow = 'visible';
+
+    ropeSvg.innerHTML = `
+      <path d="M ${ax} ${ay} C ${cp1x} ${cp1y}, ${cp2x} ${cp2y}, ${ex} ${ey}"
+            fill="none" 
+            stroke="rgba(170, 170, 170, 0.85)" 
+            stroke-width="2.5" 
+            stroke-linecap="round"/>
+      <circle cx="${ex}" cy="${ey}" r="${HANDLE_RADIUS}" 
+              fill="url(#handleGrad)" 
+              stroke="rgba(119, 119, 119, 0.7)" 
+              stroke-width="1"/>
+      <defs>
+        <radialGradient id="handleGrad" cx="35%" cy="30%">
+          <stop offset="0%" stop-color="rgba(230, 230, 230, 0.9)"/>
+          <stop offset="100%" stop-color="rgba(153, 153, 153, 0.85)"/>
+        </radialGradient>
+      </defs>
+    `;
+  }
+
+  // Bounce-back animation using damped spring
+  function startBounceAnimation() {
+    isAnimatingBounce = true;
+    bounceStartTime = performance.now();
+    bounceStartX = ropeEndX;
+    bounceStartY = ropeEndY - ROPE_REST_LENGTH; // offset from rest
+    animateBounce();
+  }
+
+  function animateBounce() {
+    if (!isAnimatingBounce) return;
+
+    const elapsed = performance.now() - bounceStartTime;
+    const t = elapsed / 1000; // seconds
+
+    if (elapsed > BOUNCE_DURATION) {
+      // Animation complete
+      isAnimatingBounce = false;
+      ropeEndX = 0;
+      ropeEndY = ROPE_REST_LENGTH;
+      drawRope();
+      return;
+    }
+
+    // Damped spring: x(t) = A * e^(-damping*t) * cos(frequency*t)
+    const decay = Math.exp(-DAMPING * t);
+    const oscillation = Math.cos(FREQUENCY * t);
+    
+    ropeEndX = bounceStartX * decay * oscillation;
+    ropeEndY = ROPE_REST_LENGTH + bounceStartY * decay * oscillation;
+
+    drawRope();
+    requestAnimationFrame(animateBounce);
+  }
+
+  // Calculate distance between two landmarks
+  function distance(a, b) {
+    return Math.sqrt(
+      Math.pow(a.x - b.x, 2) +
+      Math.pow(a.y - b.y, 2) +
+      Math.pow(a.z - b.z, 2)
+    );
+  }
+
+  // Check if a finger is extended (not curled)
+  // Compare fingertip-to-wrist distance vs finger-MCP-to-wrist distance
+  // If fingertip is farther from wrist than MCP, finger is likely extended
+  function isFingerExtended(landmarks, tipIdx, mcpIdx) {
+    const wrist = landmarks[0];
+    const tip = landmarks[tipIdx];
+    const mcp = landmarks[mcpIdx];
+    const tipDist = distance(tip, wrist);
+    const mcpDist = distance(mcp, wrist);
+    return tipDist > mcpDist * 0.9; // slight tolerance
+  }
+
+  // Detect if hand is in a fist (middle, ring, pinky all curled)
+  function isFist(landmarks) {
+    const middleExtended = isFingerExtended(landmarks, 12, 9);   // middle finger
+    const ringExtended = isFingerExtended(landmarks, 16, 13);    // ring finger
+    const pinkyExtended = isFingerExtended(landmarks, 20, 17);   // pinky finger
+    // If all three are curled, it's a fist
+    return !middleExtended && !ringExtended && !pinkyExtended;
+  }
+
+  // Resize canvas to match viewport
+  function resizeCanvas() {
+    canvas.width = window.innerWidth;
+    canvas.height = window.innerHeight;
+  }
+  window.addEventListener('resize', resizeCanvas);
+  resizeCanvas();
+
+  // Initial rope draw
+  requestAnimationFrame(drawRope);
+
+  // Process hand landmarks
+  function processHands(results) {
+    // Clear full-screen canvas
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+    if (results.multiHandLandmarks && results.multiHandLandmarks.length > 0) {
+      const landmarks = results.multiHandLandmarks[0];
+      const thumbTip = landmarks[4];
+      const indexTip = landmarks[8];
+
+      // Draw hand skeleton on full-screen canvas (mirrored)
+      ctx.save();
+
+      // Draw connections
+      const connections = [
+        [0,1],[1,2],[2,3],[3,4],
+        [0,5],[5,6],[6,7],[7,8],
+        [0,9],[9,10],[10,11],[11,12],
+        [0,13],[13,14],[14,15],[15,16],
+        [0,17],[17,18],[18,19],[19,20],
+        [5,9],[9,13],[13,17]
+      ];
+      
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.5)';
+      ctx.lineWidth = 2;
+      connections.forEach(([i, j]) => {
+        const x1 = (1 - landmarks[i].x) * canvas.width;
+        const y1 = landmarks[i].y * canvas.height;
+        const x2 = (1 - landmarks[j].x) * canvas.width;
+        const y2 = landmarks[j].y * canvas.height;
+        ctx.beginPath();
+        ctx.moveTo(x1, y1);
+        ctx.lineTo(x2, y2);
+        ctx.stroke();
+      });
+
+      // Draw points
+      landmarks.forEach((lm, i) => {
+        const x = (1 - lm.x) * canvas.width;
+        const y = lm.y * canvas.height;
+        ctx.beginPath();
+        if (i === 4 || i === 8) {
+          ctx.arc(x, y, 7, 0, Math.PI * 2);
+          ctx.fillStyle = 'rgba(255, 68, 68, 0.9)';
+        } else {
+          ctx.arc(x, y, 4, 0, Math.PI * 2);
+          ctx.fillStyle = 'rgba(0, 230, 118, 0.8)';
+        }
+        ctx.fill();
+      });
+
+      // Highlight pinch line
+      const dist = distance(thumbTip, indexTip);
+      const tx = (1 - thumbTip.x) * canvas.width;
+      const ty = thumbTip.y * canvas.height;
+      const ix = (1 - indexTip.x) * canvas.width;
+      const iy = indexTip.y * canvas.height;
+      ctx.beginPath();
+      ctx.moveTo(tx, ty);
+      ctx.lineTo(ix, iy);
+      ctx.strokeStyle = dist < PINCH_THRESHOLD ? '#ff4444' : 'rgba(255,255,255,0.3)';
+      ctx.lineWidth = dist < PINCH_THRESHOLD ? 4 : 1.5;
+      ctx.stroke();
+
+      ctx.restore();
+
+      // Gesture logic - reject pinch if hand is in a fist
+      const fistDetected = isFist(landmarks);
+      const currentPinch = dist < PINCH_THRESHOLD && !fistDetected;
+      
+      // Hand mid-point in mirrored screen coordinates
+      const midScreenX = (1 - (thumbTip.x + indexTip.x) / 2) * canvas.width;
+      const midScreenY = ((thumbTip.y + indexTip.y) / 2) * canvas.height;
+      handScreenX = midScreenX;
+      handScreenY = midScreenY;
+
+      if (currentPinch) {
+        if (!isPinching) {
+          // Pinch just started - 检查是否满足严格条件
+          const now = performance.now();
+          const timeSinceLastToggle = now - lastToggleTime;
+          const timeSinceNonPinch = now - lastNonPinchTime;
+          const timeSinceRelease = now - releaseTime;
+
+          // 条件1：冷却期内不允许新捏合触发
+          // 条件2：松手后需保持非捏合状态足够时间
+          // 条件3：非捏合状态需持续超过阈值才认为是有效新捏合
+          if (timeSinceLastToggle < TOGGLE_COOLDOWN ||
+              (isInReleaseCooldown && timeSinceRelease < RELEASE_SETTLE_DURATION) ||
+              timeSinceNonPinch < NON_PINCH_REQUIRED_DURATION) {
+            // 不满足条件，忽略此次捏合
+          } else {
+            resumeAudio();
+            isPinching = true;
+            isInReleaseCooldown = false;
+            isAnimatingBounce = false; // stop any ongoing bounce
+            gestureIndicator.textContent = '✊ 捏合中 - 拉动绳子后松开';
+            gestureIndicator.classList.add('visible');
+          }
+        }
+
+        // Rope end follows hand position only when pinch is accepted
+        if (isPinching) {
+          const anchor = getRopeAnchor();
+          ropeEndX = handScreenX - anchor.x;
+          ropeEndY = handScreenY - anchor.y;
+          
+          // Ensure minimum rope length (can't push rope up into bulb)
+          if (ropeEndY < 20) {
+            ropeEndY = 20;
+          }
+
+          drawRope();
+        }
+
+      } else {
+        // Not pinching - 更新非捏合时间戳
+        if (isPinching) {
+          // Just released! Check if rope was pulled enough
+          isPinching = false;
+          releaseTime = performance.now();
+          isInReleaseCooldown = true;
+          lastNonPinchTime = performance.now();
+          
+          // Calculate how far rope was stretched from rest position
+          const stretchX = ropeEndX;
+          const stretchY = ropeEndY - ROPE_REST_LENGTH;
+          const stretchDist = Math.sqrt(stretchX * stretchX + stretchY * stretchY);
+
+          if (stretchDist > PULL_TRIGGER_DISTANCE) {
+            // Pulled enough - toggle light
+            lastToggleTime = performance.now();
+            toggleLight();
+            gestureIndicator.textContent = isLightOn ? '💡 灯已打开！' : '🌑 灯已关闭！';
+          } else {
+            gestureIndicator.textContent = '📏 拉力不够，未触发';
+          }
+
+          // Start bounce-back animation
+          startBounceAnimation();
+
+          setTimeout(() => {
+            gestureIndicator.classList.remove('visible');
+          }, 1200);
+        } else {
+          // 持续处于非捏合状态 - 只在初次进入非捏合时记录时间
+          // lastNonPinchTime 在此处不更新（它只在从捏合变为非捏合时设置）
+        }
+      }
+    } else {
+      // No hand detected
+      if (isPinching) {
+        isPinching = false;
+        releaseTime = performance.now();
+        isInReleaseCooldown = true;
+        lastNonPinchTime = performance.now();
+        // Treat as release - start bounce back
+        const stretchX = ropeEndX;
+        const stretchY = ropeEndY - ROPE_REST_LENGTH;
+        const stretchDist = Math.sqrt(stretchX * stretchX + stretchY * stretchY);
+
+        if (stretchDist > PULL_TRIGGER_DISTANCE) {
+          lastToggleTime = performance.now();
+          toggleLight();
+          gestureIndicator.textContent = isLightOn ? '💡 灯已打开！' : '🌑 灯已关闭！';
+        }
+
+        startBounceAnimation();
+
+        setTimeout(() => {
+          gestureIndicator.classList.remove('visible');
+        }, 1200);
+      } else {
+        // 持续无手，更新非捏合时间（允许下次检测到手时正常捏合）
+        // 仅在首次进入时记录
+      }
+      
+      // Keep drawing rope in rest state if not bouncing
+      if (!isAnimatingBounce) {
+        drawRope();
+      }
+    }
+  }
+
+  // Initialize MediaPipe Hands
+  function init() {
+    const hands = new Hands({
+      locateFile: (file) => {
+        return `https://cdn.jsdelivr.net/npm/@mediapipe/hands@0.4.1675469240/${file}`;
+      }
+    });
+
+    hands.setOptions({
+      maxNumHands: 1,
+      modelComplexity: 1,
+      minDetectionConfidence: 0.7,
+      minTrackingConfidence: 0.5
+    });
+
+    hands.onResults(processHands);
+
+    const camera = new Camera(video, {
+      onFrame: async () => {
+        await hands.send({ image: video });
+      },
+      width: 1280,
+      height: 720
+    });
+
+    camera.start()
+      .then(() => {
+        statusEl.innerHTML = '<span class="dot ready"></span> 手势识别就绪';
+      })
+      .catch((err) => {
+        console.error(err);
+        statusEl.innerHTML = '<span class="dot error"></span> 摄像头启动失败：' + err.message;
+      });
+  }
+
+  // Start
+  init();
+})();
+</script>
+</body>
+</html>
